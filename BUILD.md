@@ -1,0 +1,201 @@
+# BUILD — PerpGuard (Solana Perps Risk Dashboard)
+
+**Koordinator build:** subagent f5407b22 · **Tanggal:** Kamis 3 Des 2026, ~19:15–20:15 WIB
+**Deadline submit:** Rabu 9 Des 2026 04:00 WIB · **Status: MVP JALAN, terverifikasi live.**
+**Repo GitHub:** BELUM dibuat (Septian yang bikin — lihat SUBMIT-CHECKLIST.md). **Submit:** BELUM dilakukan.
+
+## Prinsip yang dipakai (garis merah Septian, 3 Des 19:15 WIB)
+
+> "yang penting nanti ini kita bikin bisa dipake beneran."
+
+Satu alur inti jalan end-to-end dengan data live on-chain; tanpa mock di jalur data utama;
+venue yang tidak bisa diverifikasi live dipotong atau ditampilkan jujur sebagai "belum termuat".
+
+---
+
+## Yang jalan (terverifikasi)
+
+### App
+- Next.js 16 (App Router) + TypeScript + Tailwind v4, di `app/`.
+- `npm run build` lolos **0 error** (terakhir: 3 Des ~20:10 WIB).
+- `npm run dev` (port 3100) dan `npm run start` (production build, port 3101) sama-sama jalan;
+  landing + `/api/positions` terverifikasi di keduanya.
+- Mobile-first responsive + desktop rapi. Bahasa UI: Indonesia.
+
+### Alur inti (paste address → posisi live → health → alert → de-risk)
+1. Tempel address (default terisi wallet Septian — lihat bawah) → posisi live muncul ±2–6 detik.
+2. Tabel posisi lintas venue, default urut paling berbahaya; Health Score 0–100 + jarak
+   likuidasi dalam % DAN $; status Sehat/Waspada/Kritis.
+3. Funding/borrow bleed meter ($/hari + total) + proyeksi drift likuidasi.
+4. Pre-trade risk calculator (client-side).
+5. De-risk checklist per posisi kritis (tambah collateral / kurangi 50% / pasang stop, dengan angka
+   sebelum–sesudah, label "estimasi") + deep-link "Buka di Velocity/Jupiter".
+6. Heatmap likuidasi PERSONAL (cluster liq price posisi wallet sendiri, ±1/2/5/10%) — jujur
+   dilabeli bukan data pasar global.
+7. Alert in-app (jarak <10% kuning, <5% merah) + notifikasi browser opsional.
+8. Halaman "How it's calculated" (tooltip/section rumus + asumsi + label estimasi).
+9. Demo mode "Try demo portfolio" (3 posisi seed: 1 sehat, 1 kritis, 1 waspada) — jelas
+   dilabeli "DEMO — data contoh", TIDAK PERNAH tercampur ke jalur live.
+10. Error state jujur ("data venue X belum termuat") + empty state benar untuk wallet kosong.
+
+### Venue live (2)
+| Venue | Jalur data | Status verifikasi |
+|---|---|---|
+| **Velocity** (penerus Drift) | `@velocity-exchange/sdk` 0.26.0 (IDL v2.169.0), program `vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P` | ✅ Live, terverifikasi (lihat bawah) |
+| **Jupiter Perps** | REST `perps-api.jup.ag/v1/positions` (+ `/v1/pool-info`, `/v1/jlp-info`) | ✅ Live, terverifikasi (lihat bawah) |
+| Harga live | Jupiter Price API v3 (`api.jup.ag/price/v3`) | ✅ 200, SOL $63,01–63,45 pada 3 Des |
+
+---
+
+## Verifikasi live (angka + address + waktu)
+
+Semua dicek Kamis 3 Des 2026 ~19:30–20:10 WIB (slot ~476.968.000–476.970.000).
+
+### 1. Velocity — wallet `H6vnSMKRdy3rzE4ogpCnyd685ovxXUNfdRyxG93gJA4Z`
+- Posisi: **SOL-PERP short −8,64 SOL**, entry **$71,61**, mark (oracle Velocity) **$63,26**,
+  liq price (SDK `liquidationPrice`) **$95,16**, leverage **2,62x**, health akun (SDK `getHealth`) **74**,
+  unrealized PnL **+$80,07**, jarak likuidasi **50,3%**, bleed funding **$27,71/hari**
+  (funding −0,2112%/jam — short membayar saat funding negatif).
+- **Cross-check harga:** oracle Velocity $63,26 vs Jupiter Price v3 $63,05 pada menit yang sama
+  (selisih ~0,3% — wajar, dua sumber live berbeda). Slot oracle 4 slot di belakang slot terbaru (live).
+- **Cross-check PnL:** short dari $71,61 ke $63,26 ⇒ (71,61−63,26)×8,64 ≈ +$72,1 harga + funding ≈ +$80,1
+  (angka SDK) — konsisten.
+- **Cross-check liq:** short entry $71,61, collateral $261, free collateral ~$192 ⇒ liq jauh di atas
+  entry ($95,16) — konsisten dengan health 74.
+- Diuji lewat app (`/api/positions`, dev DAN production build): hasil identik dengan probe SDK langsung.
+- Wallet ini ditemukan dengan scan 750 akun Velocity on-chain (57 di antaranya berposisi terbuka;
+  daftar di `research/scratch/velocity-positioned-wallets.json`).
+
+### 2. Jupiter Perps — wallet `CHq7sweZ5nvSsbAi43CaSd55zdoWwbZ77QFiHvTtSnVv`
+- Posisi 1: **SOL-PERP long 1.666,9 SOL**, entry **$109,65**, mark **$63,40**, liq (dari API) **$57,73**,
+  lev 2,09x, PnL **−$77.315,72**, jarak **8,9%** → health 64 (Waspada).
+- Posisi 2: **SOL-PERP short 1.548,4 SOL**, entry **$63,41**, liq (dari API) **$65,09**, lev 34,27x,
+  PnL −$103,62, jarak **2,7%** → health 35 (Kritis, memicu alert merah).
+- **Cross-check:** semua angka (liq/entry/mark/leverage/PnL) diambil LANGSUNG dari respons
+  `perps-api.jup.ag/v1/positions` — otoritatif dari API, bukan dari rumus kami. Skema respons
+  terverifikasi lengkap (field: `liquidationPrice`, `entryPrice`, `markPrice`, `leverage`,
+  `collateralUsd` raw /1e6, `pnlAfterFeesUsd`, `borrowFeesUsd`, `side`, `size` = notional USD,
+  `createdTime`, `positionPubkey`).
+- Catatan: posisi bersifat fluktuatif — wallet `8C8FnVHShxLQTWarvb694S1K3TqYtXwV8waeUB8HKRVP`
+  (long SOL 49x, sempat terverifikasi 19:07 WIB) sudah menutup posisinya pada 19:35 WIB
+  (API mengembalikan `count: 0`, dikonfirmasi langsung). Itu BUKAN bug — pasar bergerak.
+- Cross-check vs UI jup.ag: BELUM dilakukan via browser (butuh agen browser) — angka berasal dari
+  API resmi Jupiter yang sama dengan yang dipakai UI-nya; dicatat sebagai langkah berikut.
+
+### 3. Wallet Septian (default + empty state) — `EJPzmdVUJMm46b2wvqLJcqn8foCLqsUjd4VyphaSs8ia`
+- Terverifikasi: Velocity → "belum pernah membuka akun Velocity"; Jupiter → "tidak ada posisi terbuka".
+- App menampilkan **empty state yang benar** (bukan angka palsu), dengan ajakan coba demo portfolio.
+- Saldo 890.880 lamports (~$0,06) — sesuai info parent 3 Des 19:13 WIB.
+- Wallet ini adalah alamat default yang sudah terisi di kolom paste-address.
+
+### 4. Kasus lain yang diuji
+- Wallet tanpa posisi di kedua venue → empty state benar (di atas).
+- Address tidak valid (`notawallet`) → API 400 `{"error":"invalid Solana wallet address"}`.
+- Demo mode → 3 posisi seed tampil dengan label DEMO, health 87 (sehat) / 17 (kritis) / 53 (waspada),
+  alert merah muncul untuk posisi kritis.
+- Polling: dashboard me-refresh tiap ~4 detik; timestamp fetch ditampilkan ("data diperbarui X dtk lalu").
+
+---
+
+## Temuan besar selama build (mengubah DESIGN — dicatat jujur)
+
+### A. Drift program lama MATI — diganti Velocity (keputusan terbesar)
+- Program Drift `dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH` **di-pause sejak 1 Apr 2026**
+  (eksploitasi ~$295 jt) dan menolak semua instruksi sejak upgrade 29 Jun 2026.
+- Bukti on-chain (3 Des): akun oracle SOL Drift (`3m6i4RFWEDw2Ft4tFHPJtYgmpPe21k56M3FHeWYrgGBz`)
+  terakhir update **1 Apr 2026** (timestamp 1.775.068.308, slot 410.366.404 vs slot saat ini ~476,9 jt) —
+  harga SOL yang dibaca SDK adalah **$83,94 (harga April)**, bukan $63,4 live. Health/liq dari data ini
+  adalah angka basi yang menyesatkan.
+- `@drift-labs/sdk` 2.163.0-beta.13 **tidak bisa decode** akun market program lama (union decode gagal);
+  2.156.0 (stable) bisa decode tapi nilainya basi seperti di atas — jadi keduanya tidak dipakai.
+- **Pengganti: Velocity** — fork Drift v2 (SDK v2.163.0-beta.0), program baru
+  `vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P`, settlement USDT, live sejak 29 Sep 2026,
+  sempa pause 25 Nov 2026 (insiden insurance fund) dan lanjut 26 Nov untuk akun existing
+  (akun/deposit baru masih dibatasi — tidak berpengaruh ke dashboard read-only).
+- **Konsekuensi:** `@drift-labs/sdk` di-uninstall dari app. Di UI, Drift lama disebut eksplisit sebagai
+  "tidak dipakai — program di-pause sejak 1 Apr 2026, oracle beku". Desain venue di DESIGN.md
+  ("Drift dulu") sudah tidak berlaku; yang berlaku: **Velocity dulu, Jupiter kedua**.
+
+### B. `@velocity-exchange/sdk@0.27.0` korup — pakai 0.26.0
+- Tarball 0.27.0 di npm berisi 871 file kosong (package.json, README, `velocity.json` IDL, sebagian
+  besar file `math/*`). Tidak bisa dipakai sama sekali. **0.26.0 utuh** (IDL v2.169.0, 838 KB) dan
+  decode on-chain dengan bersih. Jangan upgrade ke 0.27.0.
+- Dua jebakan integrasi (sudah diatasi, didokumentasi di kode):
+  1. Package `module` field menunjuk browser build → `VelocityClient` melempar
+     "AnchorProvider is not supported in the browser build" bahkan di route handler. Solusi: require
+     eksplisit `@velocity-exchange/sdk/lib/node/index.js` via `createRequire`.
+  2. SDK menarik modul native (yellowstone-grpc napi, helius-laserstream) yang tidak bisa di-bundle
+     Turbopack. Solusi: `serverExternalPackages: ['@velocity-exchange/sdk', '@solana/web3.js']`
+     di `next.config.ts`.
+
+### C. RPC publik: PublicNode membatasi `getProgramAccounts`
+- `solana-rpc.publicnode.com` mengembalikan 403 "Indexed requests require a personal token" untuk
+  `getProgramAccounts` (dipakai `getUserAccountsForAuthority`). Fallback RPC tidak bisa dipakai untuk
+  jalur itu. Yang dipakai: `api.mainnet-beta.solana.com` utama + retry/backoff; saat 429 tampilkan
+  state stale, jangan angka basi. Helius/OrbitFlare gratis belum diklaim (langkah berikut).
+
+### D. Skema Jupiter Perps — gap di apis.md §3.1 DITUTUP
+- Sumber wallet aktif: `/v1/top-traders?marketMint=SOL&year=2026&week=current` (endpoint ini ada di
+  OpenAPI docs meski apis.md mencatat `/v1/leaderboard` 404 — path yang benar adalah `/v1/top-traders`).
+- Market Jupiter Perps: hanya SOL / ETH / WBTC (terverifikasi dari enum error API + `/v1/jlp-info`).
+  Mint: SOL `So111…11112`, ETH `7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs`,
+  WBTC `3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh`.
+- **JLP vs Beta:** respons `/v1/positions` TIDAK membawa field pembeda market-type. Karena harga
+  likuidasi diambil langsung dari API (otoritatif per posisi), ini tidak memengaruhi angka yang
+  ditampilkan; rulebook dilabeli "Jupiter JLP" dengan catatan di "How it's calculated". Jika nanti
+  ditemukan cara membedakan Beta (mis. via `/v1/pool-info` per mint), label diperbaiki.
+
+---
+
+## Yang belum jalan / dipotong (dengan alasan)
+
+| # | Item | Alasan |
+|---|---|---|
+| 1 | **Phoenix Perps** | Rise SDK 0.12.1 terpasang lalu di-uninstall. `exchange.ready()` + `getMarkets` jalan (market NET dkk. aktif), tapi TIDAK ditemukan satu pun trader dengan posisi terbuka yang bisa diverifikasi (probe `getUserPositions` ke ~12 kandidat dari tx terbaru: kosong/error). Phoenix masih private beta; tanpa wallet berposisi yang terverifikasi, venue ini dipotong sesuai garis merah (jangan tampilkan angka yang tidak terverifikasi). |
+| 2 | **Cross-check vs UI velocity.exchange / jup.ag** | Butuh agen browser (subagent ini tidak bisa). Angka Velocity sudah cross-check vs Jupiter Price v3 (selisih ~0,3%); angka Jupiter berasal dari API resmi yang sama dengan UI-nya. |
+| 3 | **Shareable risk snapshot link / multi-wallet watchlist** | Nice-to-have; dipotong demi alur inti (DESIGN.md). |
+| 4 | **Alert Telegram/Discord** | Out of scope (DESIGN.md). Alert browser in-app sudah ada. |
+| 5 | **Solana Playground / deploy live (Vercel)** | Belum di-deploy. App siap deploy (`vercel.json` + README berisi langkah); deploy butuh keputusan + akun tim (langkah berikut). |
+| 6 | **Repo GitHub + submit** | SENGAJA tidak dilakukan — Septian yang bikin repo; submit pakai akunnya (SUBMIT-CHECKLIST.md). |
+| 7 | **Pyth Hermes** | Tetap tidak dipakai (401 terverifikasi). Harga dari Jupiter Price v3; oracle Velocity dari SDK. |
+| 8 | **Video demo** | Belum dibuat — rencana di DEMO-PLAN.md; dibuat setelah app final. |
+
+---
+
+## Struktur file (yang jadi)
+
+```
+~/workspace/solana-perps-hackathon/
+  RESEARCH.md  research/apis.md  DESIGN.md  BUILD.md  DEMO-PLAN.md  README.md  LICENSE
+  SUBMIT-CHECKLIST.md
+  research/scratch/            (probe scripts, velocity-positioned-wallets.json, drift156)
+  app/                         (Next.js — ini yang di-deploy / di-push ke GitHub)
+    package.json               (next 16, react 19, @solana/web3.js 1.98, @velocity-exchange/sdk 0.26.0)
+    next.config.ts             (serverExternalPackages untuk Velocity SDK)
+    app/page.tsx               (landing: wedge 1 kalimat + dashboard)
+    app/layout.tsx
+    app/api/positions/route.ts (GET ?wallet= — Jupiter + Velocity + harga, cache 5 dtk)
+    lib/types.ts lib/risk.ts lib/prices.ts lib/jupiter.ts lib/velocity.ts lib/demo.ts
+    components/Dashboard.tsx   (tabel, health, bleed, kalkulator, heatmap, checklist, alert, how-calc)
+    public/
+```
+
+## Cara menjalankan (lokal)
+```bash
+cd ~/workspace/solana-perps-hackathon/app
+npm install
+npm run dev      # http://localhost:3100
+npm run build && npm start   # production
+```
+Tidak butuh API key, akun, atau env var apa pun. Deploy: `vercel` (lihat README.md) atau
+`npm run build` di host Node mana pun.
+
+## Langkah berikut (untuk parent / Septian)
+1. **Septian bikin repo GitHub publik kosong** → tim push `app/` (+ docs) → kabari saat siap.
+2. **Cross-check UI venue via browser** (velocity.exchange + jup.ag) untuk 1 posisi Velocity
+   (`H6vnSMKR…`) dan 1 posisi Jupiter (`CHq7sweZ…`) — bandingkan liq price + health/PnL.
+3. **Deploy live demo** (Vercel — butuh akun; atau Railway/Netlify). Live demo menaikkan peluang menang.
+4. **Video demo 60–90 dtk** sesuai DEMO-PLAN.md (setelah deploy, pakai demo mode + 1 wallet live).
+5. Opsional: klaim RPC gratis Helius (1 bln) / OrbitFlare (1 mgg) untuk ketahanan rate-limit saat demo juri.
+6. Opsional (bila ada waktu sblm 8 Des): Phoenix — cari 1 trader berposisi via komunitas/discord Phoenix,
+   lalu integrasikan lewat Rise SDK (jalurnya sudah dipetakan: `positionsClient.getUserPositions`).

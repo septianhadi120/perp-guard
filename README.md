@@ -7,7 +7,7 @@ costs you every day you hold it — across venues, in one read-only dashboard.
 Built during the Solana **"Perps and Prediction Markets"** hackathon (1–8 Dec 2026).
 Main track ($50,000). Judges: Phoenix, World, Solflare.
 
-> **Live demo:** https://perp-guard-eta.vercel.app · **Demo video:** _(see DEMO-PLAN.md)_
+> **Live demo:** https://perp-guard-eta.vercel.app · **Demo video:** https://perp-guard-eta.vercel.app/demo.mp4
 
 ## The problem
 

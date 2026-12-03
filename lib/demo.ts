@@ -1,4 +1,4 @@
-// Demo portfolio — SEEDED EXAMPLE DATA, clearly labelled "Demo — data contoh"
+// Demo portfolio — SEEDED EXAMPLE DATA, clearly labelled "Demo — sample data"
 // in the UI. Used ONLY when the user clicks "Try demo portfolio", so a judge
 // without a wallet can still evaluate the full flow. NEVER mixed into the
 // paste-address (live) path. Shapes are modelled on real positions verified
@@ -37,7 +37,7 @@ export function demoVenues(): VenueResult[] {
     accruedFeesUsd: 0.42,
     ageHours: 26,
     bleedUsdPerDay: 0.39,
-    bleedBasis: 'Rata-rata dari borrow fee terakumulasi (contoh)',
+    bleedBasis: 'Average of accumulated borrow fees (sample)',
     venueUrl: 'https://jup.ag/perps',
   });
   const critical = mk({
@@ -59,7 +59,7 @@ export function demoVenues(): VenueResult[] {
     accruedFeesUsd: null,
     ageHours: null,
     bleedUsdPerDay: 384.0,
-    bleedBasis: 'Funding rate per jam terakhir × notional (contoh)',
+    bleedBasis: 'Last hour funding rate × notional (sample)',
     venueUrl: 'https://app.velocity.exchange',
   });
   const watch = mk({
@@ -81,7 +81,7 @@ export function demoVenues(): VenueResult[] {
     accruedFeesUsd: 1.85,
     ageHours: 49,
     bleedUsdPerDay: 0.9,
-    bleedBasis: 'Rata-rata dari borrow fee terakumulasi (contoh)',
+    bleedBasis: 'Average of accumulated borrow fees (sample)',
     venueUrl: 'https://jup.ag/perps',
   });
   return [
@@ -98,7 +98,7 @@ export function demoVenues(): VenueResult[] {
         unrealizedPnlUsd: 280.5,
         leverage: null,
       },
-      note: 'Demo — data contoh',
+      note: 'Demo — sample data',
       fetchedAt: now,
     },
     {
@@ -114,7 +114,7 @@ export function demoVenues(): VenueResult[] {
         unrealizedPnlUsd: 282,
         leverage: 24.6,
       },
-      note: 'Demo — data contoh',
+      note: 'Demo — sample data',
       fetchedAt: now,
     },
   ];

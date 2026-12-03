@@ -50,25 +50,40 @@ export default function Dashboard() {
   const [showHow, setShowHow] = useState(false);
   const [notified, setNotified] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Stale-response guards (4s polling race): an in-flight fetch for the old
+  // wallet must never overwrite the new wallet's data. `loadSeq` = latest
+  // manual load id; `activeWallet` = wallet currently requested/shown.
+  const loadSeq = useRef(0);
+  const activeWallet = useRef<string | null>(null);
 
   const load = useCallback(async (wallet: string) => {
+    const seq = ++loadSeq.current;
+    activeWallet.current = wallet;
     setLoading(true);
     setError(null);
     try {
       const res = await fetch(`/api/positions?wallet=${encodeURIComponent(wallet)}`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      // Stale: the wallet was switched (a newer load is running) — drop this response.
+      if (seq !== loadSeq.current) return;
+      activeWallet.current = (json as PositionsResponse).wallet;
       setData(json as PositionsResponse);
       setMode('live');
       setDemoData(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal memuat data');
+      if (seq !== loadSeq.current) return;
+      setError(e instanceof Error ? e.message : 'Failed to load data');
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, []);
 
   const loadDemo = useCallback(() => {
+    // Invalidate (ignore) all in-flight live fetches.
+    loadSeq.current++;
+    activeWallet.current = null;
+    setLoading(false);
     setDemoData(demoVenues());
     setMode('demo');
     setData(null);
@@ -82,7 +97,11 @@ export default function Dashboard() {
     timer.current = setInterval(() => {
       fetch(`/api/positions?wallet=${encodeURIComponent(data.wallet)}`)
         .then((r) => r.json())
-        .then((j) => setData(j as PositionsResponse))
+        .then((j) => {
+          // Stale: response for the old wallet (user already switched) — drop it.
+          if ((j as PositionsResponse).wallet !== activeWallet.current) return;
+          setData(j as PositionsResponse);
+        })
         .catch(() => undefined);
     }, 4000);
     return () => {
@@ -109,8 +128,8 @@ export default function Dashboard() {
     if (criticals.length > 0 && !notified && typeof window !== 'undefined' && 'Notification' in window) {
       setNotified(true);
       if (Notification.permission === 'granted') {
-        new Notification('PerpGuard: posisi hampir likuidasi!', {
-          body: `${criticals[0].market} ${criticals[0].venue} — jarak likuidasi ${fmtPct(criticals[0].distancePct)}`,
+        new Notification('PerpGuard: position close to liquidation!', {
+          body: `${criticals[0].market} ${criticals[0].venue} — liquidation distance ${fmtPct(criticals[0].distancePct)}`,
         });
       }
     }
@@ -128,13 +147,13 @@ export default function Dashboard() {
       {/* ---- Address bar ---- */}
       <section className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4">
         <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          Wallet address (read-only — tanpa connect, tanpa sign)
+          Wallet address (read-only — no connect, no signing)
         </label>
         <div className="mt-2 flex flex-col gap-2 sm:flex-row">
           <input
             value={address}
             onChange={(e) => setAddress(e.target.value.trim())}
-            placeholder="Tempel address Solana / .SOL"
+            placeholder="Paste a Solana address / .SOL"
             spellCheck={false}
             className="min-w-0 flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-sm"
           />
@@ -144,7 +163,7 @@ export default function Dashboard() {
               disabled={loading || address.length < 32}
               className="flex-1 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-emerald-950 hover:bg-emerald-400 disabled:opacity-40 sm:flex-none"
             >
-              {loading ? 'Memuat…' : 'Cek Risiko'}
+              {loading ? 'Loading…' : 'Check Risk'}
             </button>
             <button
               onClick={loadDemo}
@@ -155,37 +174,37 @@ export default function Dashboard() {
           </div>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-zinc-500">
-          Default terisi wallet pemilik produk. PerpGuard hanya membaca data on-chain publik — tidak pernah meminta
-          private key / seed phrase dan tidak bisa memindahkan dana.
+          Prefilled with the product owner&apos;s wallet. PerpGuard only reads public on-chain data — it never asks
+          for a private key / seed phrase and cannot move funds.
         </p>
         {mode === 'demo' && (
           <p className="mt-2 inline-block rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs font-bold text-amber-300">
-            DEMO — data contoh (bukan posisi live)
+            DEMO — sample data (not live positions)
           </p>
         )}
       </section>
 
       {error && (
         <div className="mt-4 rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300">
-          Gagal memuat: {error}. Coba lagi — data lama tidak ditampilkan sebagai data baru.
+          Failed to load: {error}. Try again — stale data is never shown as fresh data.
         </div>
       )}
 
       {/* ---- Venue status / empty state ---- */}
       {mode === 'live' && data && positions.length === 0 && (
         <section className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 text-center">
-          <p className="text-lg font-bold">Tidak ada posisi perps terbuka</p>
+          <p className="text-lg font-bold">No open perps positions</p>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-zinc-400">
-            Wallet ini tidak punya posisi terbuka di Velocity maupun Jupiter Perps saat ini. Itu kabar baik — tidak ada
-            yang bisa kena likuidasi. Coba <button className="font-bold text-amber-300 underline" onClick={loadDemo}>demo portfolio</button> untuk
-            melihat seperti apa dashboard saat ada posisi.
+            This wallet has no open positions on Velocity or Jupiter Perps right now. That&apos;s good news — nothing
+            can get liquidated. Try the <button className="font-bold text-amber-300 underline" onClick={loadDemo}>demo portfolio</button> to
+            see what the dashboard looks like with positions.
           </p>
           <ul className="mx-auto mt-4 max-w-md space-y-1 text-left text-xs text-zinc-500">
             {venues.map((v) => (
               <li key={v.venue} className="flex justify-between gap-2 border-b border-zinc-800 pb-1">
                 <span>{v.venue}</span>
                 <span className={v.status === 'error' ? 'text-red-400' : 'text-zinc-400'}>
-                  {v.status === 'error' ? `belum termuat — ${v.note ?? ''}` : v.note ?? v.status}
+                  {v.status === 'error' ? `not loaded — ${v.note ?? ''}` : v.note ?? v.status}
                 </span>
               </li>
             ))}
@@ -206,19 +225,19 @@ export default function Dashboard() {
                 <p className="text-sm font-bold">
                   {criticals.length > 0 ? '🚨 ' : '⚠️ '}
                   {criticals.length > 0
-                    ? `${criticals.length} posisi di bawah 5% dari likuidasi`
-                    : `${dangers.length} posisi di bawah 10% dari likuidasi`}
+                    ? `${criticals.length} ${criticals.length === 1 ? 'position' : 'positions'} within 5% of liquidation`
+                    : `${dangers.length} ${dangers.length === 1 ? 'position' : 'positions'} within 10% of liquidation`}
                 </p>
                 <button onClick={askNotify} className="rounded-lg border border-zinc-600 px-2 py-1 text-xs text-zinc-300">
-                  Nyalakan notifikasi browser
+                  Enable browser notifications
                 </button>
               </div>
               <ul className="mt-2 space-y-1 text-sm">
                 {dangers.map((p) => (
                   <li key={p.id}>
                     <button className="text-left underline decoration-dotted" onClick={() => setSelected(p)}>
-                      {p.market} · {p.venue} {p.side} — jarak {fmtPct(p.distancePct)} (
-                      {p.side === 'long' ? 'harga turun' : 'harga naik'} {fmtUsd(p.distanceUsd)} lagi → likuidasi)
+                      {p.market} · {p.venue} {p.side} — distance {fmtPct(p.distancePct)} (
+                      {p.side === 'long' ? 'price down' : 'price up'} {fmtUsd(p.distanceUsd)} more → liquidation)
                     </button>
                   </li>
                 ))}
@@ -229,7 +248,7 @@ export default function Dashboard() {
           {/* ---- Summary ---- */}
           <section className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4">
-              <p className="text-xs uppercase tracking-wider text-zinc-400">Health terburuk</p>
+              <p className="text-xs uppercase tracking-wider text-zinc-400">Worst health</p>
               <p className="mt-1 text-3xl font-black">{accHealth ?? '—'}</p>
               <p className="text-xs text-zinc-500">
                 {worst ? `${worst.market} · ${worst.venue}` : '—'} ·{' '}
@@ -239,25 +258,25 @@ export default function Dashboard() {
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4">
               <p className="text-xs uppercase tracking-wider text-zinc-400">Total notional</p>
               <p className="mt-1 text-3xl font-black">{fmtUsd(totalNotional)}</p>
-              <p className="text-xs text-zinc-500">{positions.length} posisi · 2 venue</p>
+              <p className="text-xs text-zinc-500">{positions.length} {positions.length === 1 ? 'position' : 'positions'} · 2 venues</p>
             </div>
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4">
-              <p className="text-xs uppercase tracking-wider text-zinc-400">PnL belum terealisasi</p>
+              <p className="text-xs uppercase tracking-wider text-zinc-400">Unrealized PnL</p>
               <p className={`mt-1 text-3xl font-black ${totalPnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                 {fmtSignedUsd(totalPnl)}
               </p>
-              <p className="text-xs text-zinc-500">dari semua posisi terbuka</p>
+              <p className="text-xs text-zinc-500">across all open positions</p>
             </div>
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4">
               <p className="text-xs uppercase tracking-wider text-zinc-400">Funding / borrow bleed</p>
-              <p className="mt-1 text-3xl font-black text-amber-300">{fmtUsd(totalBleed)}/hari</p>
-              <p className="text-xs text-zinc-500">biaya diam-diam per hari (estimasi)</p>
+              <p className="mt-1 text-3xl font-black text-amber-300">{fmtUsd(totalBleed)}/day</p>
+              <p className="text-xs text-zinc-500">silent daily cost (estimated)</p>
             </div>
           </section>
 
           <p className="mt-3 text-xs text-zinc-500">
-            Data diperbarui {fetchedAt ? timeAgo(fetchedAt) : '—'} · refresh otomatis tiap ~4 detik · Harga:{' '}
-            {data?.prices?.SOL ? `SOL $${fmtPrice(data.prices.SOL.usd)}` : mode === 'demo' ? 'SOL $63.45 (contoh)' : '—'} ·{' '}
+            Data updated {fetchedAt ? timeAgo(fetchedAt) : '—'} · auto-refresh every ~4 sec · Prices:{' '}
+            {data?.prices?.SOL ? `SOL $${fmtPrice(data.prices.SOL.usd)}` : mode === 'demo' ? 'SOL $63.45 (sample)' : '—'} ·{' '}
             <button className="underline" onClick={() => setShowHow(!showHow)}>
               How it&apos;s calculated
             </button>
@@ -266,20 +285,20 @@ export default function Dashboard() {
           {/* ---- Positions table ---- */}
           <section className="mt-4 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/70">
             <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-              <h2 className="font-bold">Posisi — paling berbahaya dulu</h2>
-              <span className="text-xs text-zinc-500">klik baris untuk aksi de-risk</span>
+              <h2 className="font-bold">Positions — most dangerous first</h2>
+              <span className="text-xs text-zinc-500">click a row for de-risk actions</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-zinc-800 text-xs uppercase tracking-wider text-zinc-400">
-                    <th className="px-4 py-2">Posisi</th>
+                    <th className="px-4 py-2">Position</th>
                     <th className="px-3 py-2">Size / Entry</th>
                     <th className="px-3 py-2">Mark / Liq</th>
-                    <th className="px-3 py-2">Jarak likuidasi</th>
+                    <th className="px-3 py-2">Liquidation distance</th>
                     <th className="px-3 py-2">Health</th>
                     <th className="px-3 py-2">PnL</th>
-                    <th className="px-3 py-2">Bleed/hari</th>
+                    <th className="px-3 py-2">Bleed/day</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -312,7 +331,7 @@ export default function Dashboard() {
                       <td className="px-3 py-3">
                         <span className="font-bold">{fmtPct(p.distancePct)}</span>
                         <span className="block text-xs text-zinc-500">
-                          {p.side === 'long' ? '↓' : '↑'} {fmtUsd(p.distanceUsd)} lagi
+                          {p.side === 'long' ? '↓' : '↑'} {fmtUsd(p.distanceUsd)} to go
                         </span>
                       </td>
                       <td className="px-3 py-3">
@@ -322,7 +341,7 @@ export default function Dashboard() {
                         {fmtSignedUsd(p.unrealizedPnlUsd)}
                       </td>
                       <td className="px-3 py-3 font-mono text-amber-300">
-                        {p.bleedUsdPerDay !== null ? `${fmtUsd(p.bleedUsdPerDay)}/hari` : '—'}
+                        {p.bleedUsdPerDay !== null ? `${fmtUsd(p.bleedUsdPerDay)}/day` : '—'}
                       </td>
                     </tr>
                   ))}
@@ -344,9 +363,9 @@ export default function Dashboard() {
                 </button>
               </div>
               <p className="mt-1 text-sm text-zinc-400">
-                Harga likuidasi ${selected.liqPrice ? fmtPrice(selected.liqPrice) : '—'} — jarak{' '}
-                {fmtPct(selected.distancePct)} ({fmtUsd(selected.distanceUsd)}). Tiga aksi di bawah ini memakai model
-                margin sederhana dan diberi label <em>estimasi</em> — eksekusi tetap di venue.
+                Liquidation price ${selected.liqPrice ? fmtPrice(selected.liqPrice) : '—'} — distance{' '}
+                {fmtPct(selected.distancePct)} ({fmtUsd(selected.distanceUsd)}). The three actions below use a simple
+                margin model and are labelled <em>estimated</em> — execution stays on the venue.
               </p>
               <ul className="mt-3 space-y-2">
                 {deriskActions(selected).map((a) => (
@@ -362,7 +381,7 @@ export default function Dashboard() {
                 rel="noreferrer"
                 className="mt-3 inline-block rounded-xl bg-emerald-500 px-4 py-2 text-sm font-bold text-emerald-950 hover:bg-emerald-400"
               >
-                Buka di {selected.venue} →
+                Open on {selected.venue} →
               </a>
             </section>
           )}
@@ -372,7 +391,8 @@ export default function Dashboard() {
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4">
               <h2 className="font-bold">Funding / borrow bleed</h2>
               <p className="mt-1 text-sm text-zinc-400">
-                Biaya yang menggerogoti margin walau harga diam. Total {fmtUsd(totalBleed)}/hari dari semua posisi.
+                The cost that eats your margin even when the price doesn&apos;t move. Total {fmtUsd(totalBleed)}/day
+                across all positions.
               </p>
               <ul className="mt-3 space-y-2 text-sm">
                 {positions.map((p) => (
@@ -382,7 +402,7 @@ export default function Dashboard() {
                       <span className="block text-xs text-zinc-500">{p.bleedBasis ?? '—'}</span>
                     </span>
                     <span className="font-mono text-amber-300">
-                      {p.bleedUsdPerDay !== null ? `${p.bleedUsdPerDay >= 0 ? '-' : '+'}${fmtUsd(Math.abs(p.bleedUsdPerDay))}/hari` : '—'}
+                      {p.bleedUsdPerDay !== null ? `${p.bleedUsdPerDay >= 0 ? '-' : '+'}${fmtUsd(Math.abs(p.bleedUsdPerDay))}/day` : '—'}
                     </span>
                   </li>
                 ))}
@@ -392,8 +412,8 @@ export default function Dashboard() {
                 const days = daysUntilLiqDrift(vel?.account?.freeCollateralUsd ?? null, totalBleed);
                 return days !== null ? (
                   <p className="mt-3 text-sm text-amber-200">
-                    Jika harga diam dan bleed berlanjut, collateral bebas Velocity habis dalam ~{days.toFixed(1)} hari —
-                    harga likuidasi merangkak mendekat tiap jam. (Estimasi.)
+                    If the price stays flat and the bleed continues, Velocity free collateral runs out in ~
+                    {days.toFixed(1)} days — the liquidation price creeps closer every hour. (Estimated.)
                   </p>
                 ) : null;
               })()}
@@ -401,10 +421,10 @@ export default function Dashboard() {
 
             {/* ---- Personal liquidation heatmap ---- */}
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4">
-              <h2 className="font-bold">Heatmap likuidasi — posisi wallet ini</h2>
+              <h2 className="font-bold">Liquidation heatmap — this wallet&apos;s positions</h2>
               <p className="mt-1 text-sm text-zinc-400">
-                Bukan data pasar global: ini cluster harga likuidasi dari posisi wallet ini sendiri. Berapa $ posisi
-                yang kena likuidasi jika harga bergerak:
+                Not global market data: these are liquidation-price clusters from this wallet&apos;s own positions. How
+                much $ in positions gets liquidated if the price moves:
               </p>
               <div className="mt-3 space-y-2">
                 {(['SOL', 'ETH', 'BTC'] as const).map((sym) => {
@@ -448,33 +468,33 @@ export default function Dashboard() {
 
           {/* ---- Venue status ---- */}
           <section className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 text-xs text-zinc-400">
-            <h2 className="font-bold text-zinc-200">Status venue & sumber data</h2>
+            <h2 className="font-bold text-zinc-200">Venue status & data sources</h2>
             <ul className="mt-2 space-y-1">
               {venues.map((v) => (
                 <li key={v.venue} className="flex justify-between gap-2">
                   <span>{v.venue}</span>
                   <span className={v.status === 'error' ? 'text-red-400' : ''}>
                     {v.status === 'ok'
-                      ? `${v.positions.length} posisi · ${v.note ?? 'live'}`
+                      ? `${v.positions.length} ${v.positions.length === 1 ? 'position' : 'positions'} · ${v.note ?? 'live'}`
                       : v.status === 'empty'
-                        ? v.note ?? 'kosong'
-                        : `belum termuat — ${v.note ?? ''}`}
+                        ? v.note ?? 'empty'
+                        : `not loaded — ${v.note ?? ''}`}
                   </span>
                 </li>
               ))}
               <li className="flex justify-between gap-2">
-                <span>Harga live</span>
+                <span>Live prices</span>
                 <span>Jupiter Price API v3 (SOL ${data?.prices?.SOL ? fmtPrice(data.prices.SOL.usd) : '—'})</span>
               </li>
               <li className="flex justify-between gap-2">
-                <span>Drift (program lama)</span>
-                <span className="text-amber-300">Tidak dipakai — program di-pause sejak 1 Apr 2026, oracle beku</span>
+                <span>Drift (old program)</span>
+                <span className="text-amber-300">Not used — program paused since Apr 1, 2026, oracle frozen</span>
               </li>
               <li className="flex justify-between gap-2">
                 <span>Jupiter Beta (GUM)</span>
                 <span className="text-amber-300">
-                  Belum didukung — market Beta (SPCX, HYPE, ZEC, SNDK, SKHYNIX, JUP) tidak tampil: Jupiter belum
-                  menyediakan API publik untuk posisi di market tersebut
+                  Not supported yet — Beta markets (SPCX, HYPE, ZEC, SNDK, SKHYNIX, JUP) are not shown: Jupiter does
+                  not provide a public API for positions in those markets
                 </span>
               </li>
             </ul>
@@ -490,7 +510,7 @@ export default function Dashboard() {
           onClick={() => setShowHow(true)}
           className="mt-4 rounded-xl border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800"
         >
-          How it&apos;s calculated — rumus & asumsi model
+          How it&apos;s calculated — formulas & model assumptions
         </button>
       )}
       {showHow && positions.length === 0 && <HowCalculated onClose={() => setShowHow(false)} />}
@@ -515,14 +535,14 @@ function Calculator() {
     <section className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4">
       <h2 className="font-bold">Pre-trade risk calculator</h2>
       <p className="mt-1 text-sm text-zinc-400">
-        Berapa besar posisi yang aman dibuka, dari budget risiko — bukan dari feeling.
+        How large a position is safe to open, from your risk budget — not from gut feeling.
       </p>
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
         {[
-          { label: 'Ekuitas ($)', value: equity, set: setEquity },
-          { label: 'Risiko/trade (%)', value: riskPct, set: setRiskPct },
-          { label: 'Jarak stop (%)', value: stopPct, set: setStopPct },
-          { label: 'Harga entry ($)', value: entry, set: setEntry },
+          { label: 'Equity ($)', value: equity, set: setEquity },
+          { label: 'Risk/trade (%)', value: riskPct, set: setRiskPct },
+          { label: 'Stop distance (%)', value: stopPct, set: setStopPct },
+          { label: 'Entry price ($)', value: entry, set: setEntry },
           { label: 'Fee + slippage (%)', value: feePct, set: setFeePct },
         ].map((f) => (
           <label key={f.label} className="text-xs text-zinc-400">
@@ -540,7 +560,7 @@ function Calculator() {
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <div className="rounded-xl bg-zinc-950 p-3">
-          <p className="text-xs text-zinc-500">Ukuran maksimal</p>
+          <p className="text-xs text-zinc-500">Max size</p>
           <p className="font-mono text-lg font-bold">{size.toFixed(2)} token</p>
         </div>
         <div className="rounded-xl bg-zinc-950 p-3">
@@ -552,12 +572,13 @@ function Calculator() {
           <p className="font-mono text-lg font-bold">{fmtUsd(margin)}</p>
         </div>
         <div className="rounded-xl bg-zinc-950 p-3">
-          <p className="text-xs text-zinc-500">Rugi jika kena stop</p>
+          <p className="text-xs text-zinc-500">Loss if stopped out</p>
           <p className="font-mono text-lg font-bold text-red-400">-{fmtUsd(lossAtStop)}</p>
         </div>
       </div>
       <p className="mt-2 text-xs text-zinc-500">
-        Risiko ${fmtUsd(riskUsd)} + fee/slippage ~{fmtUsd(fee)}. Bukan saran finansial — hitung ulang sebelum buka posisi.
+        Risk {fmtUsd(riskUsd)} + fees/slippage ~{fmtUsd(fee)}. Not financial advice — recalculate before opening a
+        position.
       </p>
     </section>
   );
@@ -567,43 +588,44 @@ function HowCalculated({ onClose }: { onClose: () => void }) {
   return (
     <section className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 text-sm leading-relaxed text-zinc-300">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="font-bold text-zinc-100">How it&apos;s calculated — rumus & asumsi (jujur)</h2>
+        <h2 className="font-bold text-zinc-100">How it&apos;s calculated — formulas & assumptions (honest)</h2>
         <button onClick={onClose} className="text-zinc-400 hover:text-zinc-100">
           ✕
         </button>
       </div>
       <ul className="mt-2 list-disc space-y-2 pl-5">
         <li>
-          <b>Velocity:</b> posisi, health akun (0–100), harga likuidasi, dan funding rate dibaca dari program Velocity
-          lewat <code>@velocity-exchange/sdk</code> — method SDK sendiri (<code>getHealth</code>,{' '}
-          <code>liquidationPrice</code>, <code>getUnrealizedPNL</code>). Kami tidak menulis ulang rumus margin
-          Velocity. Mark price = oracle Velocity (diverifikasi live, selisih &lt;0,5% dari Jupiter Price v3).
+          <b>Velocity:</b> positions, account health (0–100), liquidation price, and funding rate are read from the
+          Velocity program via <code>@velocity-exchange/sdk</code> — the SDK&apos;s own methods (<code>getHealth</code>
+          , <code>liquidationPrice</code>, <code>getUnrealizedPNL</code>). We don&apos;t re-implement Velocity&apos;s
+          margin math. Mark price = Velocity oracle (verified live, &lt;0.5% off Jupiter Price v3).
         </li>
         <li>
-          <b>Jupiter Perps:</b> harga likuidasi, entry, mark, leverage, dan PnL diambil langsung dari respons{' '}
-          <code>perps-api.jup.ag/v1/positions</code> — angka otoritatif dari API, bukan dari rumus kami.
+          <b>Jupiter Perps:</b> liquidation price, entry, mark, leverage, and PnL come straight from the{' '}
+          <code>perps-api.jup.ag/v1/positions</code> response — authoritative numbers from the API, not from our
+          formulas.
         </li>
         <li>
-          <b>Health score posisi (0–100):</b> dari jarak ke likuidasi: skor = 100 × (1 − 5/(jarak% + 5)). Jarak 1% →
-          17, 5% → 50, 10% → 67, 20% → 80. Status: ≥70 Sehat, 40–70 Waspada, &lt;40 Kritis, ≤0 Terlikuidasi. Ini skor
-          tampilan kami, bukan skor venue.
+          <b>Position health score (0–100):</b> from liquidation distance: score = 100 × (1 − 5/(distance% + 5)).
+          Distance 1% → 17, 5% → 50, 10% → 67, 20% → 80. Status: ≥70 Healthy, 40–70 Watch, &lt;40 Critical, ≤0
+          Liquidatable. This is our display score, not the venue&apos;s score.
         </li>
         <li>
-          <b>Bleed:</b> Jupiter = borrow fee terakumulasi ÷ umur posisi (rata-rata $/hari). Velocity = funding rate per
-          jam terakhir × notional × 24 (estimasi; funding berubah tiap jam).
+          <b>Bleed:</b> Jupiter = accumulated borrow fees ÷ position age (average $/day). Velocity = last hour&apos;s
+          funding rate × notional × 24 (estimated; funding changes every hour).
         </li>
         <li>
-          <b>De-risk checklist:</b> model margin sederhana (isolated) — tambah collateral menggeser harga likuidasi
-          sebesar collateral ÷ ukuran posisi; kurangi ukuran 50% ≈ jarak 2x. Diberi label <em>estimasi</em>; eksekusi
-          tetap di venue lewat deep-link.
+          <b>De-risk checklist:</b> simple margin model (isolated) — adding collateral moves the liquidation price
+          by collateral ÷ position size; cutting size by 50% ≈ 2x distance. Labelled <em>estimated</em>; execution
+          stays on the venue via deep link.
         </li>
         <li>
-          <b>Heatmap:</b> hanya dari posisi wallet ini — bukan data pasar global, bukan model exchange.
+          <b>Heatmap:</b> only from this wallet&apos;s positions — not global market data, not an exchange model.
         </li>
         <li>
-          <b>Drift (program lama) tidak dipakai:</b> program <code>dRiftyHA39…</code> di-pause sejak 1 Apr 2026 dan
-          oracle-nya beku di harga hari itu. Menampilkannya sebagai data live akan menyesatkan — jadi venue ini
-          sengaja tidak dimuat.
+          <b>Drift (old program) is not used:</b> the <code>dRiftyHA39…</code> program was paused on Apr 1, 2026 and
+          its oracle is frozen at that day&apos;s price. Showing it as live data would be misleading — so this venue
+          is deliberately not loaded.
         </li>
       </ul>
     </section>

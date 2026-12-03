@@ -231,3 +231,27 @@ Tidak butuh API key, akun, atau env var apa pun. Deploy: `vercel` (lihat README.
 **Keputusan Septian (20:23 WIB):** "Tambah catatan jujur di UI, terus submit".
 **Penerapan:** satu baris statis di seksi "Status venue & sumber data" di `components/Dashboard.tsx`, sejajar dengan baris pengungkapan Drift: "Jupiter Beta (GUM) — Belum didukung — market Beta (SPCX, HYPE, ZEC, SNDK, SKHYNIX, JUP) tidak tampil: Jupiter belum menyediakan API publik untuk posisi di market tersebut". Satu penempatan saja (tidak di-spam). Tampil saat ada posisi (seksi itu hanya render bila positions.length > 0) — tepat saat gap ini relevan.
 **Verifikasi:** `npm run build` 0 error; redeploy Vercel dari repo-stage; verifikasi live wajib sebelum submit.
+
+## Race condition polling 4 dtk — 3 Des ~20:53 WIB (koordinator fix #4)
+**Temuan (tim video, 3 Des ~20:39 WIB, terverifikasi nyata):** polling posisi tiap 4 dtk tidak membatalkan fetch in-flight wallet lama — setelah ganti address ke CHq7, layar sempat menampilkan data H6vn selama beberapa detik, lalu pulih sendiri di tick berikutnya. Berbahaya saat judging (juri ganti-ganti wallet sempat melihat data yang salah).
+**Akar:** `components/Dashboard.tsx` — `load()` tanpa guard stale (respons lambat wallet A menimpa data wallet B) dan interval polling tanpa guard (fetch in-flight wallet lama tetap `setData` setelah wallet diganti; cleanup interval tidak membatalkan fetch yang sudah jalan).
+**Perbaikan (minimal, hanya Dashboard.tsx):** dua guard, tanpa mengubah copy UI / perilaku lain —
+- `loadSeq` (ref, id monotonik load manual): `load()` hanya menerapkan respons/error/loading jika seq-nya masih yang terbaru; `loadDemo()` menaikkan seq (membatalkan semua fetch live in-flight).
+- `activeWallet` (ref, wallet yang sedang diminta/ditampilkan): tick polling hanya `setData` bila `j.wallet === activeWallet.current`; API meng-echo wallet yang diminta verbatim, jadi perbandingan ini andal.
+**Verifikasi (headless Chrome via CDP, `/tmp/race-test.mjs`, server prod lokal):**
+- Build `npm run build` 0 error.
+- Skenario B (H6vn → CHq7 cepat): kode LAMA gagal — 42 sampel (~8,4 dtk) data H6vn muncul kembali setelah CHq7 tampil; kode BARU lolos — 0 sampel stale dari 131 sampel. Skenario C (CHq7 → wallet Septian kosong): LAMA gagal — 28 sampel tabel muncul kembali setelah empty state; BARU lolos — 0 sampel.
+- Catatan: tombol "Cek Risiko" disabled saat loading, jadi race load-vs-load tidak bisa terjadi lewat UI — jalur nyata adalah fetch polling in-flight (skenario B/C).
+**Deploy + push:** (diisi setelah redeploy Vercel + push GitHub ronde ini)
+
+## UI full Bahasa Inggris — 3 Des ~21:05 WIB (koordinator fix #4, gabung)
+**Keputusan Septian (21:04–21:05 WIB):** "Ganti ke Bahasa Inggris" + "Iyaa semuanya harus bahasa inggris" — semua yang dilihat juri/pengguna harus Inggris. Digabung dengan race fix di atas dalam satu redeploy + satu push.
+**Scope:** semua string UI terlihat pengguna → Inggris natural (bukan kata-per-kata kaku); istilah teknis (Health Score, liquidation, funding, collateral, stop-loss) tetap istilah Inggris umum; angka/format mata uang/layout TIDAK berubah; logika TIDAK berubah (fetch, kalkulasi, race fix utuh); video demo.mp4 TIDAK diubah (screenshot video dibuat ulang terpisah).
+**File diubah:** `components/Dashboard.tsx` (semua label/tombol/alert/tabel/de-risk/bleed/heatmap/kalkulator/venue status/How it's calculated + `lang` tidak ada di sini), `app/page.tsx` (hero + badge + footer), `app/layout.tsx` (meta description + `<html lang="en">`), `lib/risk.ts` (statusLabel Healthy/Watch/Critical/Liquidatable, judul+detail de-risk, timeAgo just now/s ago/m ago), `lib/demo.ts` (bleedBasis + note "Demo — sample data"), `lib/jupiter.ts` + `lib/velocity.ts` + `app/api/positions/route.ts` (semua `note` venue yang tampil di UI), `README.md` (satu baris: **Demo video:** https://perp-guard-eta.vercel.app/demo.mp4 — sebelumnya "_(see DEMO-PLAN.md)_").
+**Bonus fix (ditemukan saat cek visual, pola lama dari kode awal):** `$$` ganda di tiga tempat — JSX `Risk ${fmtUsd(...)}` (tanda `$` sebelum `{expr}` di JSX adalah teks literal, fmtUsd sudah membawa `$`) dan template literal `~$${fmtUsd(...)}` di `lib/risk.ts` (judul add-collateral + detail set-stop). Diperbaiki jadi `$` tunggal; dicek tidak ada pola ganda lain (`$` + fmtPrice benar karena fmtPrice tanpa `$`).
+**Verifikasi (server prod lokal + headless Chrome CDP, `/tmp/visual-check.mjs`):**
+- Build `npm run build` 0 error.
+- Rendered text (demo + empty state) 100% Inggris — grep sumber + dump `document.body.innerText`: 0 string Indonesia tersisa.
+- Screenshot desktop 1280px (hero, H6vn dashboard, de-risk, HowCalculated, demo, empty) + mobile 390px (hero, tabel): tidak ada teks terpotong/overflow akibat string Inggris yang lebih panjang; satu-satunya scroll horizontal adalah tabel posisi di mobile (by design, `overflow-x-auto`, sudah begitu sejak awal).
+- Uji ganti wallet cepat (race test, `/tmp/race-test.mjs`, build Inggris): skenario B + C PASS, 0 sampel stale dari 125.
+**Deploy + push:** (diisi setelah redeploy Vercel + push GitHub ronde ini — satu push gabungan race fix + UI Inggris + README)

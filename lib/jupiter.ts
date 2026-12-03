@@ -60,7 +60,7 @@ export async function fetchJupiter(wallet: string): Promise<VenueResult> {
         status: 'empty',
         positions: [],
         account: null,
-        note: 'Tidak ada posisi Jupiter Perps terbuka untuk wallet ini.',
+        note: 'No open Jupiter Perps positions for this wallet.',
         fetchedAt,
       };
     }
@@ -104,7 +104,7 @@ export async function fetchJupiter(wallet: string): Promise<VenueResult> {
         accruedFeesUsd: accruedBorrow,
         ageHours,
         bleedUsdPerDay: bleed,
-        bleedBasis: 'Rata-rata dari borrow fee terakumulasi sejak posisi dibuka',
+        bleedBasis: 'Average of accumulated borrow fees since the position was opened',
         distancePct: dist,
         distanceUsd: distanceUsd(side, mark, liq),
         healthScore: score,
@@ -136,7 +136,7 @@ export async function fetchJupiter(wallet: string): Promise<VenueResult> {
       status: 'error',
       positions: [],
       account: null,
-      note: `Data Jupiter belum termuat: ${e instanceof Error ? e.message : 'unknown error'}`,
+      note: `Jupiter data failed to load: ${e instanceof Error ? e.message : 'unknown error'}`,
       fetchedAt,
     };
   }

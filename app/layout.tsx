@@ -15,13 +15,13 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: 'PerpGuard — Know which of your Solana perps positions gets liquidated first',
   description:
-    'Satu skor kesehatan untuk semua posisi perps Solana-mu (Velocity + Jupiter Perps): jarak likuidasi, funding bleed, dan aksi de-risk — read-only, tanpa wallet connect.',
+    'One health score for all your Solana perps positions (Velocity + Jupiter Perps): liquidation distance, funding bleed, and de-risk actions — read-only, no wallet connect.',
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="id"
+      lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>

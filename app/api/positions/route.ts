@@ -54,7 +54,7 @@ export async function GET(req: Request) {
         status: 'error',
         positions: [],
         account: null,
-        note: 'Data Velocity belum termuat.',
+        note: 'Velocity data not loaded.',
         fetchedAt,
       },
       jup ?? {
@@ -62,7 +62,7 @@ export async function GET(req: Request) {
         status: 'error',
         positions: [],
         account: null,
-        note: 'Data Jupiter belum termuat.',
+        note: 'Jupiter data not loaded.',
         fetchedAt,
       },
     ],

@@ -38,7 +38,7 @@ export function statusFromScore(score: number): HealthStatus {
 }
 
 export function statusLabel(s: HealthStatus): string {
-  return s === 'healthy' ? 'Sehat' : s === 'watch' ? 'Waspada' : s === 'critical' ? 'Kritis' : 'Terlikuidasi';
+  return s === 'healthy' ? 'Healthy' : s === 'watch' ? 'Watch' : s === 'critical' ? 'Critical' : 'Liquidatable';
 }
 
 /** Sort: most dangerous first (lowest health, then largest notional). */
@@ -82,8 +82,8 @@ export function deriskActions(p: Position): DeriskAction[] {
     const newLiq = p.side === 'long' ? p.liqPrice - distUsdMove : p.liqPrice + distUsdMove;
     out.push({
       kind: 'add-collateral',
-      title: `Tambah collateral ~$${fmtUsd(addCollateral)}`,
-      detail: `Jarak likuidasi ${fmtPct(p.distancePct)} → ~${fmtPct(targetDist)} (estimasi)`,
+      title: `Add ~${fmtUsd(addCollateral)} collateral`,
+      detail: `Liquidation distance ${fmtPct(p.distancePct)} → ~${fmtPct(targetDist)} (estimated)`,
       newDistancePct: targetDist,
       newLiqPrice: newLiq,
     });
@@ -95,8 +95,8 @@ export function deriskActions(p: Position): DeriskAction[] {
     p.side === 'long' ? p.markPrice - (p.markPrice - p.liqPrice) / 0.5 : p.markPrice + (p.liqPrice - p.markPrice) / 0.5;
   out.push({
     kind: 'reduce-size',
-    title: 'Kurangi ukuran 50%',
-    detail: `Jarak likuidasi ${fmtPct(p.distancePct)} → ~${fmtPct(newDist50)} (estimasi)`,
+    title: 'Reduce size by 50%',
+    detail: `Liquidation distance ${fmtPct(p.distancePct)} → ~${fmtPct(newDist50)} (estimated)`,
     newDistancePct: newDist50,
     newLiqPrice: newLiq50,
   });
@@ -106,8 +106,8 @@ export function deriskActions(p: Position): DeriskAction[] {
   const lossAtStop = Math.abs(p.markPrice - stopPrice) * sizeAbs;
   out.push({
     kind: 'set-stop',
-    title: `Pasang stop di $${fmtPrice(stopPrice)}`,
-    detail: `Setengah jalan ke likuidasi — rugi di stop ~$${fmtUsd(lossAtStop)} (sebelum fee)`,
+    title: `Set stop at $${fmtPrice(stopPrice)}`,
+    detail: `Halfway to liquidation — loss at stop ~${fmtUsd(lossAtStop)} (before fees)`,
     newDistancePct: p.distancePct / 2,
     newLiqPrice: null,
   });
@@ -150,7 +150,7 @@ export function fmtSignedUsd(n: number | null | undefined): string {
 
 export function timeAgo(iso: string): string {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 5) return 'baru saja';
-  if (s < 60) return `${Math.floor(s)} dtk lalu`;
-  return `${Math.floor(s / 60)} mnt lalu`;
+  if (s < 5) return 'just now';
+  if (s < 60) return `${Math.floor(s)}s ago`;
+  return `${Math.floor(s / 60)}m ago`;
 }

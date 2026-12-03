@@ -84,7 +84,7 @@ export async function fetchVelocity(wallet: string): Promise<VenueResult> {
         status: 'empty',
         positions: [],
         account: null,
-        note: 'Wallet ini belum pernah membuka akun Velocity (penerus Drift).',
+        note: 'This wallet has never opened a Velocity account (the Drift successor).',
         fetchedAt,
       };
     }
@@ -94,7 +94,7 @@ export async function fetchVelocity(wallet: string): Promise<VenueResult> {
         status: 'empty',
         positions: [],
         account: null,
-        note: 'Akun Velocity ada, tapi tidak ada posisi perps terbuka saat ini.',
+        note: 'Velocity account exists, but there are no open perps positions right now.',
         fetchedAt,
       };
     }
@@ -218,7 +218,7 @@ export async function fetchVelocity(wallet: string): Promise<VenueResult> {
           accruedFeesUsd: null,
           ageHours: null,
           bleedUsdPerDay: bleedPerDay,
-          bleedBasis: 'Funding rate per jam terakhir × notional (estimasi)',
+          bleedBasis: 'Last hour funding rate × notional (estimated)',
           distancePct: dist,
           distanceUsd: distanceUsd(side, mark, liq),
           healthScore: score,
@@ -235,7 +235,7 @@ export async function fetchVelocity(wallet: string): Promise<VenueResult> {
       status: 'error',
       positions: [],
       account: null,
-      note: `Data Velocity belum termuat: ${e instanceof Error ? e.message : 'unknown error'}`,
+      note: `Velocity data failed to load: ${e instanceof Error ? e.message : 'unknown error'}`,
       fetchedAt,
     };
   } finally {

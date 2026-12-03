@@ -470,6 +470,13 @@ export default function Dashboard() {
                 <span>Drift (program lama)</span>
                 <span className="text-amber-300">Tidak dipakai — program di-pause sejak 1 Apr 2026, oracle beku</span>
               </li>
+              <li className="flex justify-between gap-2">
+                <span>Jupiter Beta (GUM)</span>
+                <span className="text-amber-300">
+                  Belum didukung — market Beta (SPCX, HYPE, ZEC, SNDK, SKHYNIX, JUP) tidak tampil: Jupiter belum
+                  menyediakan API publik untuk posisi di market tersebut
+                </span>
+              </li>
             </ul>
           </section>
 

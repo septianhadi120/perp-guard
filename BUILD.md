@@ -215,3 +215,19 @@ Tidak butuh API key, akun, atau env var apa pun. Deploy: `vercel` (lihat README.
 - Verifikasi lokal: `npm run build` 0 error; `next start` + curl: H6vn… 200 (SOL-PERP short,
   liq $95.17, health 73), EJPz… (Septian) 200 + empty, homepage 200.
 - Redeploy Vercel dari repo-stage; verifikasi live wajib sebelum submit.
+
+## Investigasi SPCX / Jupiter Beta (GUM) — 3 Des ~20:20 WIB (koordinator fix #2)
+**Temuan:** posisi SPCX (GUM Isolated) TIDAK tersedia di API publik Jupiter mana pun yang terverifikasi.
+- `perps-api.jup.ag/v1/positions` DAN `/v2/positions` (wallet CHq7, dicek live): hanya 2 posisi JLP (SOL long + short). v2 field-nya lebih kaya (asset, sizeUsd, valueUsd, pnlBeforeFees) tapi tetap tanpa Beta.
+- Semua path tebakan di perps-api = "Invalid path": /v1/beta/positions, /v2/beta/positions, /v1/gum/positions, /v1/positions/beta, /v2/markets, /v1/beta/markets. Tidak ada openapi.json yang terekspos.
+- `api.jup.ag/portfolio/v1/positions/<addr>` = 404; per docs butuh x-api-key dari portal.jup.ag (akun + key, tidak ada) dan statusnya Beta.
+- Dokumen resmi (docs.jup.ag Technical Reference, "Beta Markets Execution Model"): Beta TIDAK pakai model JLP (keeper/custody). Order = 1 tx yang di-relay ke GUM (orderbook engine off-chain), fill di-push balik ke app. Harga likuidasi Beta adalah ESTIMASI app dari risk tier ("the trading engine's own checks prevail") — bukan nilai otoritatif on-chain/API.
+- GUM diluncurkan 22 Sep 2026: 6 market (HYPE, ZEC, SPCX, SNDK, SKHYNIX, JUP), collateral USDC, funding per jam, oracle Chainlink, cap leverage SPCX 20x. Akses beta butuh staking 69 JUP.
+- Jalur on-chain: posisi Beta tidak ada di program Jupiter Perps (JUP6LkbZ...); program GUM + layout akunnya tidak terdokumentasi publik. Jalur frontend: jup.ag adalah SPA code-split (Vite/Rolldown); endpoint GUM ada di chunk lazy-load — butuh reverse-engineering lebih dalam, hasil tidak pasti (endpoint bisa butuh auth/CORS).
+**Keputusan:** fix BESAR — butuh RE endpoint privat GUM atau decode program GUM (estimasi 1–2 hari kerja, rapuh karena undocumented). Dihentikan di tahap investigasi sesuai brief; TIDAK ada perubahan kode/redeploy/push dari ronde ini.
+**Rekomendasi:** submit tanpa SPCX + tambahkan catatan jujur di UI (teks saja, ~10 menit): Beta markets (GUM: SPCX, HYPE, ZEC, SNDK, SKHYNIX, JUP) belum didukung karena Jupiter belum menyediakan API publik untuk posisinya. Opsi masa depan: alihkan fetcher Jupiter ke /v2/positions (field lebih kaya) saat ada waktu — bukan kebutuhan submit.
+
+## Catatan jujur Beta/GUM di UI — 3 Des ~20:25 WIB (koordinator fix #3)
+**Keputusan Septian (20:23 WIB):** "Tambah catatan jujur di UI, terus submit".
+**Penerapan:** satu baris statis di seksi "Status venue & sumber data" di `components/Dashboard.tsx`, sejajar dengan baris pengungkapan Drift: "Jupiter Beta (GUM) — Belum didukung — market Beta (SPCX, HYPE, ZEC, SNDK, SKHYNIX, JUP) tidak tampil: Jupiter belum menyediakan API publik untuk posisi di market tersebut". Satu penempatan saja (tidak di-spam). Tampil saat ada posisi (seksi itu hanya render bila positions.length > 0) — tepat saat gap ini relevan.
+**Verifikasi:** `npm run build` 0 error; redeploy Vercel dari repo-stage; verifikasi live wajib sebelum submit.

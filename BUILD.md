@@ -199,3 +199,19 @@ Tidak butuh API key, akun, atau env var apa pun. Deploy: `vercel` (lihat README.
 5. Opsional: klaim RPC gratis Helius (1 bln) / OrbitFlare (1 mgg) untuk ketahanan rate-limit saat demo juri.
 6. Opsional (bila ada waktu sblm 8 Des): Phoenix — cari 1 trader berposisi via komunitas/discord Phoenix,
    lalu integrasikan lewat Rise SDK (jalurnya sudah dipetakan: `positionsClient.getUserPositions`).
+
+## Fix 2026-12-03 — API 500 di Vercel (ERR_REQUIRE_ESM)
+- Gejala: homepage 200, `GET /api/positions` 500 di Vercel (lokal jalan). Log runtime:
+  `Failed to load external module @solana/web3.js: ERR_REQUIRE_ESM: require() of ES Module
+  .../rpc-websockets/node_modules/uuid/dist-node/index.js`.
+- Akar: rpc-websockets 9.3.9 butuh uuid ^14.0.0 (pure ESM, `type: module`); `require('uuid')`
+  dari kode CJS-nya gagal di runtime serverless Vercel (Node < 22.12). Konsumen uuid di tree
+  hanya pakai `v1()` (rpc-websockets) dan `v4()` (jayson, Velocity SDK) — keduanya ada di 8.3.2.
+- Perbaikan (package.json): `"overrides": {"uuid": "8.3.2"}` (CJS) + `"engines": {"node": "22.x"}`.
+  Lockfile: entri nested `rpc-websockets/node_modules/uuid@14.0.3` dihapus manual + `npm install`
+  (npm menolak menerapkan override pada install biasa; backup lockfile lama di
+  `../package-lock.json.bak`). Hasil: uuid hanya 8.3.2 di seluruh tree; versi lain tidak berubah
+  (web3.js 1.98.0, velocity SDK 0.26.0 — 0.27.0 korup, jangan naik).
+- Verifikasi lokal: `npm run build` 0 error; `next start` + curl: H6vn… 200 (SOL-PERP short,
+  liq $95.17, health 73), EJPz… (Septian) 200 + empty, homepage 200.
+- Redeploy Vercel dari repo-stage; verifikasi live wajib sebelum submit.

@@ -242,7 +242,7 @@ Tidak butuh API key, akun, atau env var apa pun. Deploy: `vercel` (lihat README.
 - Build `npm run build` 0 error.
 - Skenario B (H6vn → CHq7 cepat): kode LAMA gagal — 42 sampel (~8,4 dtk) data H6vn muncul kembali setelah CHq7 tampil; kode BARU lolos — 0 sampel stale dari 131 sampel. Skenario C (CHq7 → wallet Septian kosong): LAMA gagal — 28 sampel tabel muncul kembali setelah empty state; BARU lolos — 0 sampel.
 - Catatan: tombol "Cek Risiko" disabled saat loading, jadi race load-vs-load tidak bisa terjadi lewat UI — jalur nyata adalah fetch polling in-flight (skenario B/C).
-**Deploy + push:** (diisi setelah redeploy Vercel + push GitHub ronde ini)
+**Deploy + push:** redeploy Vercel prod 3 Des ~21:12 WIB (deployment perp-guard-1kdc64a9g, alias https://perp-guard-eta.vercel.app, Ready ~32 dtk); push GitHub 3 Des ~21:17 WIB, commit c2843e82be9fda2f029350675fc71d3fe2870cc2 (10 file, tanpa demo.mp4). Verifikasi live: homepage 200, API H6vn/CHq7/Septian 200, demo.mp4 200; bundle JS live mengandung string Inggris baru. CATATAN: uji race via headless Chrome terhadap deployment live TIDAK bisa jalan — proxy shim 127.0.0.1:18080 hidup tapi CONNECT ke *.vercel.app menggantung (example.com lewat shim OK); race fix terverifikasi di server prod lokal pada kode yang identik (byte-identik dengan yang di-deploy).
 
 ## UI full Bahasa Inggris — 3 Des ~21:05 WIB (koordinator fix #4, gabung)
 **Keputusan Septian (21:04–21:05 WIB):** "Ganti ke Bahasa Inggris" + "Iyaa semuanya harus bahasa inggris" — semua yang dilihat juri/pengguna harus Inggris. Digabung dengan race fix di atas dalam satu redeploy + satu push.
@@ -254,4 +254,4 @@ Tidak butuh API key, akun, atau env var apa pun. Deploy: `vercel` (lihat README.
 - Rendered text (demo + empty state) 100% Inggris — grep sumber + dump `document.body.innerText`: 0 string Indonesia tersisa.
 - Screenshot desktop 1280px (hero, H6vn dashboard, de-risk, HowCalculated, demo, empty) + mobile 390px (hero, tabel): tidak ada teks terpotong/overflow akibat string Inggris yang lebih panjang; satu-satunya scroll horizontal adalah tabel posisi di mobile (by design, `overflow-x-auto`, sudah begitu sejak awal).
 - Uji ganti wallet cepat (race test, `/tmp/race-test.mjs`, build Inggris): skenario B + C PASS, 0 sampel stale dari 125.
-**Deploy + push:** (diisi setelah redeploy Vercel + push GitHub ronde ini — satu push gabungan race fix + UI Inggris + README)
+**Deploy + push:** redeploy Vercel prod 3 Des ~21:12 WIB (deployment perp-guard-1kdc64a9g, alias https://perp-guard-eta.vercel.app); push GitHub 3 Des ~21:17 WIB, commit c2843e82be9fda2f029350675fc71d3fe2870cc2 (satu push gabungan race fix + UI Inggris + README, 10 file, tanpa demo.mp4). Verifikasi live: homepage 200 + hero Inggris + 0 string Indonesia di HTML, API H6vn/CHq7/Septian 200, demo.mp4 200, bundle JS live mengandung 'Check Risk'/'liquidation distance'/'sample data'.
